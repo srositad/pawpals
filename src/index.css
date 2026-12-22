@@ -1,0 +1,4 @@
+:root { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #2b2118; background: #fdf6ee; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button { font: inherit; cursor: pointer; }
