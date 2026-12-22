@@ -14,7 +14,7 @@ export default function Home({ ctx }: { ctx: Ctx }) {
   if (state.sponsored.length === 0) {
     return (
       <div className="relative w-full animate-fade-up flex flex-col items-center justify-center text-center px-6 overflow-hidden"
-        style={{ minHeight: 'calc(100% - 0px)', height: '100%', background: 'linear-gradient(180deg, #CFEAFF 0%, #E7F6FF 50%, #C5E8B7 50%, #A8D89A 100%)' }}>
+        style={{ minHeight: 'calc(100% + 92px)', marginBottom: '-92px', background: 'linear-gradient(180deg, #CFEAFF 0%, #E7F6FF 50%, #C5E8B7 50%, #A8D89A 100%)' }}>
         <div className="absolute top-6 left-6 w-14 h-5 rounded-full bg-white/80 animate-cloud" />
         <div className="absolute top-12 right-8 w-12 h-4 rounded-full bg-white/75 animate-cloud" />
         <div className="absolute top-[41%] left-[10%] text-4xl" aria-hidden="true">🌳</div>
