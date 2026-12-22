@@ -1,296 +1,145 @@
-import { useEffect, useMemo, useState } from 'react'
-import './App.css'
-import RescuerStudio from './RescuerStudio'
-import {
-  addGift, ageText, blurb, classifyDescription, dailyPet, loadPals, matchPets, QUIZ, readGifts, touchStreak, TYPE_INFO, waitRisk,
-  type Answers, type Gift, type Models, type Pet, type TypeId,
-} from './pals'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { loadPals, type Models, type Pet } from './pals'
+import { loadState, saveState, today, type PocketState } from './pocket'
+import { AlbumIcon, PawLogo } from './ui/Art'
+import Home from './ui/Home'
+import Meet from './ui/Meet'
+import Match from './ui/Match'
+import MyPals from './ui/MyPals'
+import Rescuers from './ui/Rescuers'
+import Modals, { type Modal } from './ui/Modals'
 
-type Tab = 'meet' | 'match' | 'pals' | 'rescuers'
+export type Tab = 'home' | 'meet' | 'quiz' | 'pals' | 'rescuers'
 
-function PetCard({ pet, labels, onSponsor, onLike, liked }: {
-  pet: Pet; labels: Record<TypeId, string>; onSponsor: (p: Pet) => void; onLike?: (p: Pet) => void; liked?: boolean
-}) {
-  const [flipped, setFlipped] = useState(false)
-  const t = TYPE_INFO[pet.type]
-  return (
-    <div className={flipped ? 'flash flipped' : 'flash'}>
-      <div className="flash-inner">
-        <div className="flash-front" onClick={() => setFlipped(true)}>
-          <img src={pet.photo} alt={pet.name} />
-          <div className="type-chip" style={{ background: t.color }}>{t.emoji} {labels[pet.type]}</div>
-          {pet.wait_risk > 0.55 && <div className="wait-chip">Waiting longer than most</div>}
-          <div className="flash-name">
-            <strong>{pet.name}</strong>
-            <span>{pet.species} · {ageText(pet.age_months)}{pet.gender ? ` · ${pet.gender}` : ''}</span>
-          </div>
-          <div className="flash-hint">Tap to read {pet.name}'s story</div>
-        </div>
-        <div className="flash-back">
-          <div className="type-line" style={{ color: '#5b4636' }}>{t.emoji} {labels[pet.type]}: {t.tagline}</div>
-          <p className="story">{blurb(pet, labels)}</p>
-          <ul className="facts">
-            <li>{pet.breed}{pet.size ? ` · ${pet.size}` : ''}</li>
-            <li>{[pet.vaccinated && 'Vaccinated', pet.dewormed && 'Dewormed', pet.sterilized && 'Neutered'].filter(Boolean).join(' · ') || 'Health details from the rescuer'}</li>
-          </ul>
-          <div className="card-actions">
-            {onLike && <button onClick={() => onLike(pet)}>{liked ? '💛 Saved' : '🤍 Save'}</button>}
-            <button className="primary" onClick={() => onSponsor(pet)}>Sponsor {pet.name}</button>
-          </div>
-          <button className="link" onClick={() => setFlipped(false)}>Back to photo</button>
-        </div>
-      </div>
-    </div>
-  )
+export type Ctx = {
+  pets: Pet[]
+  models: Models
+  attribution: string
+  state: PocketState
+  update: (f: (s: PocketState) => PocketState) => void
+  open: (m: Modal) => void
+  toast: (msg: string) => void
+  go: (t: Tab) => void
+  addPet: (p: Pet) => void
 }
 
+const NAV: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: 'home', label: 'Home', icon: <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z" /> },
+  { id: 'meet', label: 'Meet Pets', icon: <><rect x="4" y="3" width="16" height="18" rx="3" /><circle cx="12" cy="10" r="3" /><path d="M8 17c1-1.5 2.5-2 4-2s3 .5 4 2" /></> },
+  { id: 'quiz', label: 'Match', icon: <path d="M12 3l2.1 5.2L19.5 10l-4.2 3.4 1.3 5.4L12 16l-4.6 2.8 1.3-5.4L4.5 10l5.4-1.8z" /> },
+  { id: 'pals', label: 'My Pals', icon: <path d="M12 20s-7-4.4-7-9.5a4 4 0 0 1 7-2.6 4 4 0 0 1 7 2.6c0 5.1-7 9.5-7 9.5z" /> },
+  { id: 'rescuers', label: 'Rescuers', icon: <><path d="M12 5v14M5 12h14" /><rect x="3" y="3" width="18" height="18" rx="4" /></> },
+]
+
+function readCustom(): Pet[] { try { return JSON.parse(localStorage.getItem('pawpals-custom') || '[]') } catch { return [] } }
+
 export default function App() {
-  const [tab, setTab] = useState<Tab>('meet')
-  const [models, setModels] = useState<Models | null>(null)
-  const [pets, setPets] = useState<Pet[]>([])
-  const [attribution, setAttribution] = useState('')
-  const [filter, setFilter] = useState<TypeId | 'all'>('all')
-  const [index, setIndex] = useState(0)
-  const [liked, setLiked] = useState<string[]>(() => JSON.parse(localStorage.getItem('pawpals-liked') || '[]'))
-  const [answers, setAnswers] = useState<Partial<Answers>>({})
-  const [step, setStep] = useState(0)
-  const [sponsor, setSponsor] = useState<Pet | null>(null)
-  const [plan, setPlan] = useState<{ kind: Gift['kind']; amount: number }>({ kind: 'monthly', amount: 10 })
-  const [gifts, setGifts] = useState<Gift[]>(readGifts)
-  const [streak] = useState(touchStreak)
-  const [toast, setToast] = useState('')
+  const [data, setData] = useState<{ pets: Pet[]; models: Models; attribution: string } | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [state, setState] = useState<PocketState>(loadState)
+  const [tab, setTab] = useState<Tab>('home')
+  const [modal, setModal] = useState<Modal>(null)
+  const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([])
 
   useEffect(() => {
-    loadPals().then(({ models, deck }) => {
-      setModels(models)
-      const custom: Pet[] = JSON.parse(localStorage.getItem('pawpals-custom') || '[]')
-      setPets([...custom, ...deck.pets]); setAttribution(deck.attribution)
-    })
+    loadPals()
+      .then(({ models, deck }) => setData({ models, attribution: deck.attribution, pets: [...readCustom(), ...deck.pets] }))
+      .catch(() => setFailed(true))
   }, [])
-  useEffect(() => localStorage.setItem('pawpals-liked', JSON.stringify(liked)), [liked])
+  useEffect(() => saveState(state), [state])
 
-  const labels = models?.labels ?? ({} as Record<TypeId, string>)
-  const shown = useMemo(() => pets.filter((p) => filter === 'all' || p.type === filter), [pets, filter])
-  const today = useMemo(() => (pets.length ? dailyPet(pets) : null), [pets])
-  const matches = useMemo(() => (step >= QUIZ.length ? matchPets(pets, answers as Answers).slice(0, 3) : []), [step, pets, answers])
-  const raised = gifts.reduce((s, g) => s + g.amount, 0)
-  const sponsoredIds = new Set(gifts.map((g) => g.petId))
+  const toast = useCallback((msg: string) => {
+    const id = Date.now() + Math.random()
+    setToasts((t) => [...t, { id, msg }])
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2400)
+  }, [])
+  const go = useCallback((t: Tab) => { setTab(t); document.getElementById('main-content')?.scrollTo({ top: 0 }) }, [])
 
-  const badges = [
-    { id: 'first', label: 'First helping paw', got: gifts.length > 0 },
-    { id: 'monthly', label: 'Monthly hero', got: gifts.some((g) => g.kind === 'monthly') },
-    { id: 'three', label: 'Pack of three', got: sponsoredIds.size >= 3 },
-    { id: 'streak', label: '3-day streak', got: streak.days >= 3 },
-    { id: 'shy', label: 'Friend of the shy', got: pets.some((p) => p.type === 'shy_soul' && sponsoredIds.has(p.id)) },
-  ]
+  const ctx: Ctx | null = useMemo(() => data && {
+    ...data, state, update: setState, open: setModal, toast, go,
+    addPet: (p: Pet) => {
+      localStorage.setItem('pawpals-custom', JSON.stringify([p, ...readCustom()].slice(0, 10)))
+      setData((d) => d && { ...d, pets: [p, ...d.pets] })
+    },
+  }, [data, state, toast, go])
 
-  function like(p: Pet) { setLiked((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : [...l, p.id])) }
-  function flash(msg: string) { setToast(msg); setTimeout(() => setToast(''), 2500) }
-
-  function confirmGift() {
-    if (!sponsor) return
-    setGifts(addGift({ at: new Date().toISOString(), pet: sponsor.name, petId: sponsor.id, amount: plan.amount, kind: plan.kind }))
-    flash(plan.kind === 'monthly' ? `You now sponsor ${sponsor.name} with RM ${plan.amount} a month (demo)` : `Thank you! RM ${plan.amount} for ${sponsor.name} (demo)`)
-    setSponsor(null)
+  function setDemo(mode: PocketState['demoMode']) {
+    if (!data) return
+    // take pets round-robin across the five personality types so the demo world is varied
+    const groups = new Map<string, Pet[]>()
+    data.pets.filter((p) => !p.custom).forEach((p) => groups.set(p.type, [...(groups.get(p.type) || []), p]))
+    const lists = [...groups.values()].map((l, k) => {
+      const dogs = l.filter((p) => p.species === 'Dog'), cats = l.filter((p) => p.species === 'Cat')
+      const [a, b] = k % 2 ? [cats, dogs] : [dogs, cats]
+      return Array.from({ length: Math.max(a.length, b.length) * 2 }, (_, i) => (i % 2 ? b : a)[i >> 1]).filter(Boolean)
+    })
+    const pets: Pet[] = []
+    for (let i = 0; pets.length < data.pets.length && i < 100; i++) lists.forEach((l) => l[i] && pets.push(l[i]))
+    const n = mode === 'empty' ? 0 : mode === 'cozy' ? 6 : 30
+    const amounts = [10, 20, 10, 5, 10, 20]
+    setState((s) => ({
+      ...s, demoMode: mode,
+      sponsored: Array.from({ length: n }, (_, i) => ({
+        petId: pets[i % pets.length].id, amount: amounts[i % amounts.length], freq: 'monthly' as const, date: today(),
+        location: mode === 'full' && i >= 12 ? 'shelter' as const : 'garden' as const,
+      })),
+      facilities: mode === 'empty' ? [] : s.facilities,
+    }))
+    go('home')
   }
-
-  async function share(p: Pet) {
-    const text = `Meet ${p.name}, a ${labels[p.type]} waiting for a home. Sponsor their care on PawPals!`
-    try {
-      if (navigator.share) await navigator.share({ title: 'PawPals', text, url: window.location.href })
-      else { await navigator.clipboard.writeText(`${text} ${window.location.href}`); flash('Link copied') }
-    } catch { /* share cancelled */ }
-  }
-
-  const [pending, setPending] = useState<null | { c: { canvas: HTMLCanvasElement; score: number; pet: import('./poster').PetInfo }; suggested: TypeId }>(null)
-
-  function publish(c: { canvas: HTMLCanvasElement; score: number; pet: import('./poster').PetInfo }) {
-    if (!models) return
-    const cls = classifyDescription(c.pet.traits || '', models)
-    if (cls.via === 'suggest') { setPending({ c, suggested: cls.type }); return }
-    finishPublish(c, cls.type, cls.via === 'keywords' ? 'from the description' : 'from the description, with AI breaking a tie')
-  }
-
-  function finishPublish(c: { canvas: HTMLCanvasElement; score: number; pet: import('./poster').PetInfo }, type: TypeId, how: string) {
-    if (!models) return
-    setPending(null)
-    const desc = c.pet.traits || ''
-    const species = /cat|kitten|kucing/i.test(c.pet.species) ? 'Cat' : 'Dog'
-    const months = (() => { const m = c.pet.age.match(/(\d+)\s*(month|bulan)/i); const y = c.pet.age.match(/(\d+)\s*(year|tahun)/i); return m ? +m[1] : y ? +y[1] * 12 : 12 })()
-    const risk = waitRisk({
-      species, age_months: months, mixed: true, female: /female|betina/i.test(c.pet.sex), group: false, large: false, longFur: false,
-      vaccinated: c.pet.vaccinated, dewormed: c.pet.dewormed, sterilized: c.pet.neutered, healthy: true, fee: false, photos: 1,
-      description: desc, type, photoScore: c.score,
-    }, models)
-    const small = document.createElement('canvas')
-    const s = Math.min(1, 480 / Math.max(c.canvas.width, c.canvas.height))
-    small.width = Math.round(c.canvas.width * s); small.height = Math.round(c.canvas.height * s)
-    small.getContext('2d')!.drawImage(c.canvas, 0, 0, small.width, small.height)
-    const pet: Pet = {
-      id: 'custom-' + Date.now(), name: c.pet.name || 'New friend', species, age_months: months, gender: c.pet.sex, breed: 'Mixed',
-      vaccinated: c.pet.vaccinated, dewormed: c.pet.dewormed, sterilized: c.pet.neutered, size: '', description: desc || 'A lovely rescue looking for a friend.',
-      type, wait_risk: Math.round(risk * 1000) / 1000, photo_score: Math.round(c.score * 10) / 10, photo: small.toDataURL('image/jpeg', 0.8), custom: true,
-    }
-    const custom = [pet, ...JSON.parse(localStorage.getItem('pawpals-custom') || '[]')].slice(0, 10)
-    localStorage.setItem('pawpals-custom', JSON.stringify(custom))
-    setPets((p) => [pet, ...p]); setFilter('all'); setIndex(0); setTab('meet')
-    flash(`${pet.name} is live as a ${labels[type]} (${how})`)
-  }
-
-  const current = shown.length ? shown[index % shown.length] : null
 
   return (
-    <div className="page">
-      <header>
-        <div className="logo">🐾 PawPals</div>
-        <p className="tag">Meet your match. Sponsor their care.</p>
-        {streak.days > 1 && <span className="streak">🔥 {streak.days}-day streak</span>}
+    <div className="app-shell" id="app">
+      <header className="shrink-0 bg-cream/95 backdrop-blur-md border-b border-[#EFE3D6] px-3.5 py-2.5 flex items-center justify-between z-30">
+        <button className="flex items-center gap-2 text-left" onClick={() => go('home')}>
+          <div className="w-8 h-8 rounded-2xl bg-terracotta text-white flex items-center justify-center shadow-sm"><PawLogo /></div>
+          <div>
+            <div className="font-display font-bold text-[17px] leading-none text-cocoa tracking-tight">PawPocket</div>
+            <div className="text-[9px] font-bold text-warmbrown/60 tracking-wide uppercase">Demo Sanctuary</div>
+          </div>
+        </button>
+        <div className="flex items-center gap-1.5">
+          <div className="bg-[#F3E7DA] rounded-full p-0.5 flex items-center border border-[#E5D5C5]" title="Try the world with 0, 6 or 30 sponsored pals">
+            {([['empty', '0'], ['cozy', '6'], ['full', '30']] as const).map(([m, label]) => (
+              <button key={m} onClick={() => setDemo(m)} aria-label={`Show a world with ${label} sponsored pals`}
+                className={`px-2 py-1 rounded-full text-[10px] font-extrabold transition ${state.demoMode === m ? 'bg-cocoa text-cream shadow-sm' : 'text-warmbrown/70 hover:text-cocoa'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button onClick={() => setModal({ kind: 'shelter' })} aria-label="Your Pals Shelter" title="Your Pals Shelter"
+            className="w-8 h-8 rounded-full bg-butter text-cocoa border border-[#E8D595] flex items-center justify-center btn-press shadow-sm">
+            <AlbumIcon />
+          </button>
+        </div>
       </header>
-      <nav className="tabs">
-        {([['meet', 'Meet pets'], ['match', 'Find my match'], ['pals', `My pals${gifts.length ? ` (${sponsoredIds.size})` : ''}`], ['rescuers', 'For rescuers']] as const).map(([id, label]) => (
-          <button key={id} className={tab === id ? 'tab on' : 'tab'} onClick={() => setTab(id)}>{label}</button>
+
+      <main id="main-content" className="app-scroll">
+        {failed && <div className="m-4 p-4 rounded-2xl bg-white text-sm font-semibold">The pets couldn't load. Check your connection and refresh the page.</div>}
+        {!ctx && !failed && <div className="flex flex-col items-center gap-3 pt-24 text-xs font-bold text-warmbrown/70"><div className="spinner" />Waking up the pals…</div>}
+        {ctx && tab === 'home' && <Home ctx={ctx} />}
+        {ctx && tab === 'meet' && <Meet ctx={ctx} />}
+        {ctx && tab === 'quiz' && <Match ctx={ctx} />}
+        {ctx && tab === 'pals' && <MyPals ctx={ctx} />}
+        {ctx && <div className={tab === 'rescuers' ? '' : 'hidden'}><Rescuers ctx={ctx} active={tab === 'rescuers'} /></div>}
+      </main>
+
+      <nav className="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[#EFE3D6] px-2 pt-1.5 pb-2.5 flex items-center justify-around z-30 shadow-[0_-6px_20px_rgba(92,71,56,0.06)]">
+        {NAV.map((n) => (
+          <button key={n.id} onClick={() => go(n.id)} aria-current={tab === n.id ? 'page' : undefined}
+            className={`relative flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-2xl transition ${tab === n.id ? 'bg-peach text-terracotta' : 'text-warmbrown/70'}`}>
+            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{n.icon}</svg>
+            <span className="text-[10px] font-bold">{n.label}</span>
+            {n.id === 'rescuers' && !state.isRescuer && <span className="absolute -top-0.5 right-0.5 text-[9px] leading-none" aria-hidden="true">🔒</span>}
+          </button>
         ))}
       </nav>
 
-      {!models && <div className="card">Loading pets…</div>}
+      {ctx && <Modals ctx={ctx} modal={modal} />}
 
-      {models && tab === 'meet' && (
-        <>
-          {today && (
-            <section className="card daily">
-              <img src={today.photo} alt="" />
-              <div>
-                <div className="eyebrow">Today's pal</div>
-                <h2>{today.name} could use a meal today</h2>
-                <p className="small">{today.name} is a {labels[today.type]} who may wait longer than most for a home. RM 3 covers a day of food.</p>
-                <div className="card-actions">
-                  <button className="primary" onClick={() => { setPlan({ kind: 'meal', amount: 3 }); setSponsor(today) }}>Give a meal · RM 3</button>
-                  <button onClick={() => share(today)}>Share</button>
-                </div>
-              </div>
-            </section>
-          )}
-          <div className="chips">
-            <button className={filter === 'all' ? 'chip on' : 'chip'} onClick={() => { setFilter('all'); setIndex(0) }}>All</button>
-            {models.archetypes.map((a) => (
-              <button key={a} className={filter === a ? 'chip on' : 'chip'} onClick={() => { setFilter(a); setIndex(0) }}>{TYPE_INFO[a].emoji} {labels[a]}</button>
-            ))}
-          </div>
-          {current && (
-            <div className="deck">
-              <PetCard key={current.id} pet={current} labels={labels} onSponsor={(p) => { setPlan({ kind: 'monthly', amount: 10 }); setSponsor(p) }} onLike={like} liked={liked.includes(current.id)} />
-              <div className="deck-nav">
-                <button onClick={() => setIndex((i) => (i - 1 + shown.length) % shown.length)}>← Previous</button>
-                <span>{(index % shown.length) + 1} / {shown.length}</span>
-                <button onClick={() => setIndex((i) => i + 1)}>Next →</button>
-              </div>
-            </div>
-          )}
-          <p className="attribution">{attribution}</p>
-        </>
-      )}
-
-      {models && tab === 'match' && (
-        <section className="card quiz">
-          {step < QUIZ.length ? (
-            <>
-              <div className="eyebrow">Question {step + 1} of {QUIZ.length}</div>
-              <h2>{QUIZ[step].q}</h2>
-              <div className="options">
-                {QUIZ[step].options.map(([value, label]) => (
-                  <button key={value} className="option" onClick={() => {
-                    const key = QUIZ[step].key
-                    setAnswers((a) => ({ ...a, [key]: key === 'kids' ? value === 'yes' : value }))
-                    setStep((s) => s + 1)
-                  }}>{label}</button>
-                ))}
-              </div>
-              <p className="small">No sign-up needed. Your answers stay on this device.</p>
-            </>
-          ) : (
-            <>
-              <h2>Your top matches</h2>
-              <p className="small">Matched on the companion you described. Pets who usually wait longest get a little boost, because your support helps them most.</p>
-              <div className="matches">
-                {matches.map(({ pet, why }) => (
-                  <div key={pet.id} className="match">
-                    <PetCard pet={pet} labels={labels} onSponsor={(p) => { setPlan({ kind: 'monthly', amount: 10 }); setSponsor(p) }} onLike={like} liked={liked.includes(pet.id)} />
-                    <p className="why">Why: {why.join('; ')}.</p>
-                  </div>
-                ))}
-              </div>
-              <button className="link" onClick={() => { setStep(0); setAnswers({}) }}>Retake the quiz</button>
-            </>
-          )}
-        </section>
-      )}
-
-      {models && tab === 'pals' && (
-        <section className="card">
-          <h2>My pals</h2>
-          {gifts.length === 0 ? <p>You haven't sponsored anyone yet. Meet a pal and help with their care.</p> : (
-            <>
-              <div className="stats">
-                <div><strong>RM {raised}</strong><span>given (demo)</span></div>
-                <div><strong>{sponsoredIds.size}</strong><span>pals helped</span></div>
-                <div><strong>{Math.round(raised / 3)}</strong><span>meals covered</span></div>
-              </div>
-              <ul className="gifts">
-                {gifts.slice(0, 8).map((g, i) => <li key={i}>{g.kind === 'monthly' ? 'Monthly sponsor of' : g.kind === 'meal' ? 'A meal for' : 'Gift to'} {g.pet}: RM {g.amount}</li>)}
-              </ul>
-            </>
-          )}
-          <h3>Badges</h3>
-          <div className="badges">{badges.map((b) => <span key={b.id} className={b.got ? 'badge-pill got' : 'badge-pill'}>{b.got ? '🏅' : '🔒'} {b.label}</span>)}</div>
-          {liked.length > 0 && (
-            <>
-              <h3>Saved pets</h3>
-              <div className="saved">{pets.filter((p) => liked.includes(p.id)).map((p) => (
-                <button key={p.id} className="saved-item" onClick={() => { setFilter('all'); setIndex(pets.indexOf(p)); setTab('meet') }}><img src={p.photo} alt="" /><span>{p.name}</span></button>
-              ))}</div>
-            </>
-          )}
-        </section>
-      )}
-
-      {tab === 'rescuers' && <RescuerStudio onPublish={publish} />}
-
-      {pending && models && (
-        <div className="modal" onClick={() => setPending(null)}>
-          <div className="card sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>What is {pending.c.pet.name || 'this pet'} like?</h2>
-            <p className="small">The description doesn't say much about personality, so you know best. My guess is {labels[pending.suggested]}.</p>
-            <div className="options picker">
-              {models.archetypes.map((a) => (
-                <button key={a} className={a === pending.suggested ? 'option on' : 'option'} onClick={() => finishPublish(pending.c, a, 'picked by the rescuer')}>
-                  {TYPE_INFO[a].emoji} {labels[a]}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-      {sponsor && (
-        <div className="modal" onClick={() => setSponsor(null)}>
-          <div className="card sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>{plan.kind === 'meal' ? `A meal for ${sponsor.name}` : `Sponsor ${sponsor.name}`}</h2>
-            <p>100% goes to {sponsor.name}'s rescuer for food, vaccines and vet care. You'll get a photo update every month.</p>
-            <div className="amounts">
-              <button className={plan.kind === 'monthly' ? 'chip on' : 'chip'} onClick={() => setPlan({ kind: 'monthly', amount: 10 })}>Monthly</button>
-              <button className={plan.kind !== 'monthly' ? 'chip on' : 'chip'} onClick={() => setPlan({ kind: 'once', amount: 20 })}>One time</button>
-            </div>
-            <div className="amounts">
-              {(plan.kind === 'monthly' ? [5, 10, 20] : [3, 20, 50]).map((a) => (
-                <button key={a} className={plan.amount === a ? 'chip on' : 'chip'} onClick={() => setPlan((p) => ({ ...p, amount: a }))}>RM {a}</button>
-              ))}
-            </div>
-            <p className="demo">Demo mode: this is a simulated checkout, and no real money is charged.</p>
-            <button className="primary" onClick={confirmGift}>{plan.kind === 'monthly' ? `Sponsor for RM ${plan.amount}/month (demo)` : `Give RM ${plan.amount} (demo)`}</button>
-          </div>
-        </div>
-      )}
-      {toast && <div className="toast">{toast}</div>}
-      <footer>Built for the PetFinder.my AI Fur Good hackathon · Open source · All AI runs in your browser</footer>
+      <div className="pointer-events-none absolute top-14 left-0 right-0 flex flex-col items-center gap-2 z-50 px-4" aria-live="polite">
+        {toasts.map((t) => <div key={t.id} className="bg-cocoa text-cream text-[11px] font-bold px-3.5 py-2 rounded-full shadow-card animate-fade-up">{t.msg}</div>)}
+      </div>
     </div>
   )
 }

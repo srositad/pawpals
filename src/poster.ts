@@ -8,10 +8,15 @@ export type PetInfo = {
 
 export type PosterFormat = { id: string; label: string; w: number; h: number }
 export const FORMATS: PosterFormat[] = [
-  { id: 'post', label: 'Instagram / Facebook post (4:5)', w: 1080, h: 1350 },
-  { id: 'story', label: 'Story / WhatsApp status (9:16)', w: 1080, h: 1920 },
-  { id: 'print', label: 'A4 print poster', w: 1240, h: 1754 },
+  { id: '1:1', label: '1:1', w: 1080, h: 1080 },
+  { id: '4:5', label: '4:5', w: 1080, h: 1350 },
+  { id: '9:16', label: '9:16', w: 1080, h: 1920 },
 ]
+const DISPLAY = "'Fredoka', system-ui, sans-serif"
+const BODY = "'Nunito', system-ui, sans-serif"
+async function fontsReady() {
+  try { await Promise.all(['700 40px Fredoka', '700 40px Nunito', '600 40px Nunito'].map((f) => document.fonts.load(f))) } catch { /* fall back to system fonts */ }
+}
 
 function wrap(g: CanvasRenderingContext2D, text: string, maxW: number) {
   const words = text.split(/\s+/); const lines: string[] = []; let cur = ''
@@ -27,44 +32,48 @@ function cover(g: CanvasRenderingContext2D, img: HTMLCanvasElement, x: number, y
 }
 
 export async function drawPoster(photo: HTMLCanvasElement, pet: PetInfo, fmt: PosterFormat, watermark: boolean) {
+  await fontsReady()
   const c = document.createElement('canvas'); c.width = fmt.w; c.height = fmt.h
   const g = c.getContext('2d')!
   const W = fmt.w, H = fmt.h, pad = Math.round(W * 0.06)
-  g.fillStyle = '#fff8f0'; g.fillRect(0, 0, W, H)
-  const photoH = Math.round(H * 0.58)
+  g.fillStyle = '#FFF9F2'; g.fillRect(0, 0, W, H)
+  const photoH = Math.round(H * (H <= W ? 0.5 : 0.56))
   cover(g, photo, 0, 0, W, photoH)
   // headline band
-  g.fillStyle = '#e85d3a'; g.fillRect(0, photoH, W, Math.round(H * 0.075))
-  g.fillStyle = '#fff'; g.font = `700 ${Math.round(W * 0.06)}px system-ui, sans-serif`; g.textBaseline = 'middle'
-  g.fillText(`Adopt ${pet.name || 'me'}!`, pad, photoH + H * 0.0375)
-  let y = photoH + H * 0.075 + pad * 0.8
-  g.fillStyle = '#2b2118'; g.textBaseline = 'top'
-  g.font = `600 ${Math.round(W * 0.036)}px system-ui, sans-serif`
+  const bandH = Math.round(W * 0.1)
+  g.fillStyle = '#E07A5F'; g.fillRect(0, photoH, W, bandH)
+  g.fillStyle = '#fff'; g.font = `700 ${Math.round(W * 0.06)}px ${DISPLAY}`; g.textBaseline = 'middle'
+  g.fillText(`Adopt / sponsor ${pet.name || 'me'}!`, pad, photoH + bandH / 2)
+  let y = photoH + bandH + pad * 0.7
+  g.fillStyle = '#3D2E25'; g.textBaseline = 'top'
+  g.font = `700 ${Math.round(W * 0.036)}px ${BODY}`
   const facts = [pet.species, pet.age, pet.sex].filter(Boolean).join(' · ')
   g.fillText(facts, pad, y); y += W * 0.055
   const health = [pet.vaccinated && 'Vaccinated', pet.dewormed && 'Dewormed', pet.neutered && 'Neutered'].filter(Boolean).join(' · ')
-  if (health) { g.font = `500 ${Math.round(W * 0.03)}px system-ui, sans-serif`; g.fillStyle = '#3d7a4f'; g.fillText('✓ ' + health, pad, y); y += W * 0.05 }
-  g.fillStyle = '#2b2118'; g.font = `400 ${Math.round(W * 0.032)}px system-ui, sans-serif`
-  const qrSize = Math.round(W * 0.26)
-  for (const line of wrap(g, pet.traits, W - pad * 3 - qrSize).slice(0, 4)) { g.fillText(line, pad, y); y += W * 0.045 }
+  if (health) { g.font = `700 ${Math.round(W * 0.03)}px ${BODY}`; g.fillStyle = '#4F8A6B'; g.fillText('✓ ' + health, pad, y); y += W * 0.05 }
+  g.fillStyle = '#5C4738'; g.font = `600 ${Math.round(W * 0.032)}px ${BODY}`
+  const qrSize = Math.round(W * (H <= W ? 0.2 : 0.24))
+  const footTop = H - pad - qrSize - W * 0.04
+  const maxLines = Math.max(1, Math.floor((footTop - y) / (W * 0.045)))
+  for (const line of wrap(g, pet.traits, W - pad * 2).slice(0, Math.min(5, maxLines))) { g.fillText(line, pad, y); y += W * 0.045 }
   // footer: contact + donation QR
   const footY = H - pad - qrSize
-  g.font = `600 ${Math.round(W * 0.03)}px system-ui, sans-serif`
+  g.fillStyle = '#3D2E25'; g.font = `800 ${Math.round(W * 0.03)}px ${BODY}`
   if (pet.rescuer) g.fillText(pet.rescuer, pad, footY + qrSize * 0.25)
-  g.font = `400 ${Math.round(W * 0.028)}px system-ui, sans-serif`
+  g.font = `600 ${Math.round(W * 0.028)}px ${BODY}`
   if (pet.contact) g.fillText(pet.contact, pad, footY + qrSize * 0.45)
-  if (pet.sponsor) { g.fillStyle = '#8a7b6d'; g.fillText(`Poster sponsored by ${pet.sponsor}`, pad, footY + qrSize * 0.75) }
+  if (pet.sponsor) { g.fillStyle = '#8C7A6B'; g.fillText(`Poster sponsored by ${pet.sponsor}`, pad, footY + qrSize * 0.75) }
   if (pet.donateUrl) {
     const qr = document.createElement('canvas')
     await QRCode.toCanvas(qr, pet.donateUrl, { width: qrSize, margin: 1 })
     g.drawImage(qr, W - pad - qrSize, footY, qrSize, qrSize)
-    g.fillStyle = '#2b2118'; g.font = `600 ${Math.round(W * 0.024)}px system-ui, sans-serif`; g.textAlign = 'center'
+    g.fillStyle = '#3D2E25'; g.font = `700 ${Math.round(W * 0.024)}px ${BODY}`; g.textAlign = 'center'
     g.fillText('Scan to help with my care', W - pad - qrSize / 2, footY - W * 0.035); g.textAlign = 'left'
   }
   if (watermark) {
     g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 6)
-    g.fillStyle = 'rgba(255,255,255,0.45)'; g.font = `800 ${Math.round(W * 0.09)}px system-ui, sans-serif`; g.textAlign = 'center'
-    g.fillText('PawCoach preview', 0, 0); g.restore()
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.font = `700 ${Math.round(W * 0.09)}px ${DISPLAY}`; g.textAlign = 'center'
+    g.fillText('PawPocket preview', 0, 0); g.restore()
   }
   return c
 }
