@@ -1,4 +1,4 @@
-// Personality types, wait risk and matching for PawPals. All of it runs in the browser from two small JSON files.
+// Personality types, wait risk and matching for PawPocket. All of it runs in the browser from two small JSON files.
 export type TypeId = 'snuggle_buddy' | 'playful_explorer' | 'guardian_angel' | 'social_butterfly' | 'shy_soul'
 
 export type Models = {
@@ -30,8 +30,8 @@ let deck: { attribution: string; pets: Pet[] } | null = null
 const BASE = new URL(import.meta.env.BASE_URL, window.location.href).href
 
 export async function loadPals() {
-  if (!models) models = await (await fetch(`${BASE}data/pawpals_models.json`)).json()
-  if (!deck) deck = await (await fetch(`${BASE}data/pawpals_demo.json`)).json()
+  if (!models) models = await (await fetch(`${BASE}data/pawpocket_models.json`)).json()
+  if (!deck) deck = await (await fetch(`${BASE}data/pawpocket_demo.json`)).json()
   return { models: models!, deck: deck! }
 }
 
@@ -150,11 +150,11 @@ export function blurb(p: Pet, labels: Record<TypeId, string>) {
 
 // ---------- demo ledger (no real money) ----------
 export type Gift = { at: string; pet: string; petId: string; amount: number; kind: 'monthly' | 'once' | 'meal' }
-const KEY = 'pawpals-demo-ledger-v1'
+const KEY = 'pawpocket-demo-ledger-v1'
 export function readGifts(): Gift[] { try { return JSON.parse(localStorage.getItem(KEY) || '[]') } catch { return [] } }
 export function addGift(g: Gift) { const all = [g, ...readGifts()].slice(0, 200); localStorage.setItem(KEY, JSON.stringify(all)); return all }
 
-const STREAK = 'pawpals-streak-v1'
+const STREAK = 'pawpocket-streak-v1'
 export function touchStreak(): { days: number; today: boolean } {
   const today = new Date().toISOString().slice(0, 10)
   let s: { last: string; days: number } = { last: '', days: 0 }

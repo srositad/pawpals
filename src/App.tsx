@@ -31,7 +31,7 @@ const NAV: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'rescuers', label: 'Rescuers', icon: <><path d="M12 5v14M5 12h14" /><rect x="3" y="3" width="18" height="18" rx="4" /></> },
 ]
 
-function readCustom(): Pet[] { try { return JSON.parse(localStorage.getItem('pawpals-custom') || '[]') } catch { return [] } }
+function readCustom(): Pet[] { try { return JSON.parse(localStorage.getItem('pawpocket-custom') || '[]') } catch { return [] } }
 
 export default function App() {
   const [data, setData] = useState<{ pets: Pet[]; models: Models; attribution: string } | null>(null)
@@ -58,7 +58,7 @@ export default function App() {
   const ctx: Ctx | null = useMemo(() => data && {
     ...data, state, update: setState, open: setModal, toast, go,
     addPet: (p: Pet) => {
-      localStorage.setItem('pawpals-custom', JSON.stringify([p, ...readCustom()].slice(0, 10)))
+      localStorage.setItem('pawpocket-custom', JSON.stringify([p, ...readCustom()].slice(0, 10)))
       setData((d) => d && { ...d, pets: [p, ...d.pets] })
     },
   }, [data, state, toast, go])

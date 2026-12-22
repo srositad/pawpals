@@ -1,4 +1,4 @@
-// PawPocket layer on top of the PawPals models: category names, card text, demo state and the quiz.
+// PawPocket layer on top of the PawPocket models: category names, card text, demo state and the quiz.
 import { ageText, TYPE_INFO, type Pet, type TypeId } from './pals'
 
 /** Celine's category names for the five personality types the notebook learns from rescuers' descriptions. */

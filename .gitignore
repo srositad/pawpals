@@ -26,4 +26,4 @@ dist-ssr
 # runtime copied at build time
 public/ort/
 # competition data: only in the built demo site
-public/data/pawpals_demo.json
+public/data/pawpocket_demo.json
