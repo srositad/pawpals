@@ -10,6 +10,7 @@ export type Modal =
   | null
   | { kind: 'card'; petId: string }
   | { kind: 'sponsor'; petId: string }
+  | { kind: 'meal'; petId: string }
   | { kind: 'thanks'; petId: string; amount: number; freq: 'monthly' | 'once' }
   | { kind: 'facilities' }
   | { kind: 'move' }
@@ -26,6 +27,25 @@ function Sheet({ onClose, children, max = 'max-w-[365px]', center = false }: { o
 
 function Close({ onClick }: { onClick: () => void }) {
   return <button onClick={onClick} aria-label="Close" className="w-7 h-7 rounded-full bg-cream text-xs font-bold shrink-0">✕</button>
+}
+
+/** Share a pet with the phone's share sheet, or copy a message with the demo link. */
+export async function sharePet(ctx: Ctx, pet: Pet) {
+  const url = window.location.href.split('?')[0].split('#')[0]
+  const text = `Meet ${pet.name}, a rescued ${pet.species.toLowerCase()} and a true ${CATEGORY[pet.type].one} waiting for a home. You can sponsor their care on PawPocket:`
+  try {
+    if (navigator.share) { await navigator.share({ title: `Meet ${pet.name} on PawPocket`, text, url }); return }
+    await navigator.clipboard.writeText(`${text} ${url}`)
+    ctx.toast('Link copied. Paste it to a friend 💌')
+  } catch { /* the person closed the share sheet */ }
+}
+
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="18" cy="5" r="2.5" /><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="19" r="2.5" /><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4" />
+    </svg>
+  )
 }
 
 function PetCard({ ctx, pet }: { ctx: Ctx; pet: Pet }) {
@@ -59,7 +79,10 @@ function PetCard({ ctx, pet }: { ctx: Ctx; pet: Pet }) {
               <div className="min-h-0 flex flex-col">
                 <div className="flex justify-between items-center mb-2">
                   <span className="font-display font-bold text-sm text-cocoa">{pet.name}'s Story</span>
-                  <button onClick={() => setFlipped(false)} className="text-[10px] font-extrabold text-terracotta">↺ Front</button>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => sharePet(ctx, pet)} className="flex items-center gap-1 text-[10px] font-extrabold text-forest" aria-label={`Share ${pet.name}`}><ShareIcon /> Share</button>
+                    <button onClick={() => setFlipped(false)} className="text-[10px] font-extrabold text-terracotta">↺ Front</button>
+                  </div>
                 </div>
                 <p className="text-xs font-semibold text-warmbrown/85 bg-cream rounded-2xl p-3 mb-2.5 leading-relaxed overflow-y-auto max-h-[260px]">{blurb(pet, typeLabels)}</p>
                 <div className="text-[10.5px] font-bold text-cocoa mb-1">Habits &amp; Personality</div>
@@ -70,6 +93,7 @@ function PetCard({ ctx, pet }: { ctx: Ctx; pet: Pet }) {
                 <button onClick={toggleSave} className="flex-1 py-2.5 rounded-2xl border border-[#D8C5B4] bg-cream text-cocoa font-display font-bold text-xs btn-press">{saved ? '♥ Saved' : '♡ Save'}</button>
                 <button onClick={() => ctx.open({ kind: 'sponsor', petId: pet.id })} className="flex-1 py-2.5 rounded-2xl bg-terracotta text-white font-display font-bold text-xs btn-press">Sponsor</button>
               </div>
+              <button onClick={() => ctx.open({ kind: 'meal', petId: pet.id })} className="mt-2 w-full text-[10.5px] font-extrabold text-terracotta">🍲 Or give {pet.name} a meal today · RM 3</button>
             </div>
           </div>
         </div>
@@ -116,6 +140,28 @@ function Sponsor({ ctx, pet }: { ctx: Ctx; pet: Pet }) {
   )
 }
 
+function Meal({ ctx, pet }: { ctx: Ctx; pet: Pet }) {
+  const close = () => ctx.open(null)
+  function give() {
+    ctx.update((s) => ({ ...s, demoMode: 'mine', sponsored: [...s.sponsored, { petId: pet.id, amount: 3, freq: 'once', date: today(), location: 'garden' }] }))
+    ctx.open({ kind: 'thanks', petId: pet.id, amount: 3, freq: 'once' })
+  }
+  return (
+    <Sheet onClose={close} max="max-w-[340px]">
+      <div className="flex justify-between items-center mb-2">
+        <h2 className="font-display font-bold text-lg text-cocoa truncate">A meal for {pet.name}</h2>
+        <Close onClick={close} />
+      </div>
+      <div className="bg-butter/70 rounded-xl px-2.5 py-1 text-[10px] font-extrabold text-cocoa text-center mb-3">DEMO – No Real Payment</div>
+      <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-cream border border-[#EFE3D6] mb-3">
+        <PetPhoto pet={pet} className="w-14 h-14 shrink-0" />
+        <p className="text-[11px] font-semibold text-warmbrown/85 leading-snug">RM 3 covers a day of food for {pet.name}. It goes to {pet.name}'s rescuer, one time only.</p>
+      </div>
+      <button onClick={give} className="w-full py-3 rounded-2xl bg-terracotta text-white font-display font-bold text-sm shadow-tactile btn-press">🍲 Give a meal · RM 3 (demo)</button>
+    </Sheet>
+  )
+}
+
 function Thanks({ ctx, pet, amount, freq }: { ctx: Ctx; pet: Pet; amount: number; freq: 'monthly' | 'once' }) {
   return (
     <div className="absolute inset-0 bg-cocoa/50 backdrop-blur-sm z-50 flex items-center justify-center p-5" role="dialog" aria-modal="true">
@@ -123,8 +169,9 @@ function Thanks({ ctx, pet, amount, freq }: { ctx: Ctx; pet: Pet; amount: number
         <div className="text-3xl mb-1" aria-hidden="true">🎉✨💛</div>
         <h2 className="font-display font-bold text-xl text-cocoa leading-tight">You just made a little world brighter!</h2>
         <div className="my-3 animate-float"><PetArt pet={pet} size={108} /></div>
-        <p className="text-xs font-semibold text-warmbrown/80 mb-4">{pet.name} received your <strong>RM {amount}</strong> {freq === 'monthly' ? 'monthly' : 'one-time'} sponsorship (demo) and moved into your Pet World!</p>
+        <p className="text-xs font-semibold text-warmbrown/80 mb-4">{pet.name} received your <strong>RM {amount}</strong> {amount === 3 && freq === 'once' ? 'meal' : freq === 'monthly' ? 'monthly sponsorship' : 'one-time sponsorship'} (demo) and moved into your Pet World!</p>
         <button onClick={() => { ctx.open(null); ctx.go('home') }} className="w-full py-3 rounded-2xl bg-forest text-white font-display font-bold text-sm shadow-tactile btn-press">Visit Your Pet World →</button>
+        <button onClick={() => sharePet(ctx, pet)} className="w-full mt-2 py-2.5 rounded-2xl bg-cream border border-[#D8C5B4] text-cocoa font-display font-bold text-xs btn-press flex items-center justify-center gap-1.5"><ShareIcon /> Ask a friend to help {pet.name}</button>
       </div>
     </div>
   )
@@ -306,6 +353,7 @@ export default function Modals({ ctx, modal }: { ctx: Ctx; modal: Modal }) {
   switch (modal.kind) {
     case 'card': return pet ? <PetCard key={pet.id} ctx={ctx} pet={pet} /> : null
     case 'sponsor': return pet ? <Sponsor key={pet.id} ctx={ctx} pet={pet} /> : null
+    case 'meal': return pet ? <Meal key={pet.id} ctx={ctx} pet={pet} /> : null
     case 'thanks': return pet ? <Thanks ctx={ctx} pet={pet} amount={modal.amount} freq={modal.freq} /> : null
     case 'facilities': return <Facilities ctx={ctx} />
     case 'move': return <MoveToShelter ctx={ctx} />

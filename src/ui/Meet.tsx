@@ -52,6 +52,9 @@ export default function Meet({ ctx }: { ctx: Ctx }) {
         <button onClick={() => ctx.open({ kind: 'sponsor', petId: star.id })} className="w-full mt-3 py-2.5 rounded-full text-white font-display font-bold text-xs flex items-center justify-center gap-1.5 btn-press" style={{ background: '#9B3D53' }}>
           <span aria-hidden="true">♡</span> {gifts.length ? `Support ${star.name} again` : 'Be Their First Supporter'}
         </button>
+        <button onClick={() => ctx.open({ kind: 'meal', petId: star.id })} className="w-full mt-2 py-2 rounded-full bg-white border font-display font-bold text-xs flex items-center justify-center gap-1.5 btn-press" style={{ color: '#9B3D53', borderColor: '#DEC2C9' }}>
+          <span aria-hidden="true">🍲</span> Give a meal today · RM 3
+        </button>
       </div>
 
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">

@@ -6,15 +6,22 @@ import { PetPhoto } from './Art'
 
 export default function Match({ ctx }: { ctx: Ctx }) {
   const [answers, setAnswers] = useState<TypeId[]>([])
+  const [species, setSpecies] = useState<'Either' | 'Dog' | 'Cat'>('Either')
   const done = answers.length === QUIZ_QUESTIONS.length
 
   if (done) {
-    const recs = matchFromAnswers(ctx.pets.filter((p) => !p.custom), answers).slice(0, 3)
+    const recs = matchFromAnswers(ctx.pets.filter((p) => !p.custom && (species === 'Either' || p.species === species)), answers).slice(0, 3)
     return (
       <div className="px-3.5 pt-3 space-y-3 animate-fade-up">
         <div>
           <h1 className="font-display font-bold text-lg text-cocoa">Your Pawsome Matches ✨</h1>
           <p className="text-[11px] font-semibold text-warmbrown/75">Three rescued pals who match your cozy energy. Pals who usually wait longest get a little boost, because your support helps them most.</p>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Show dogs, cats or both">
+          {([['Either', '🐾 Dogs & cats'], ['Dog', '🐶 Dogs'], ['Cat', '🐱 Cats']] as const).map(([v, label]) => (
+            <button key={v} onClick={() => setSpecies(v)} aria-pressed={species === v}
+              className={`py-1.5 rounded-xl text-[10.5px] font-extrabold border ${species === v ? 'bg-cocoa text-cream border-cocoa' : 'bg-cream text-warmbrown border-[#E5D5C5]'}`}>{label}</button>
+          ))}
         </div>
         {recs.map(({ pet, fits }, i) => {
           const saved = ctx.state.saved.includes(pet.id)
